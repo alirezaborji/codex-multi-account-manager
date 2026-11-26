@@ -2,17 +2,41 @@
 # Codex + ChatGPT Linux account manager. Run as your regular user, never sudo.
 set -Eeuo pipefail
 umask 077
+VERSION="0.1.0"
+usage() {
+  cat <<EOF
+Codex Multi-Account Manager $VERSION
+Usage: bash install.sh [--help | --version]
+
+Run without arguments to open the interactive account manager.
+CODEX_MANAGER_ROOT overrides the manager data directory (absolute path required).
+EOF
+}
+case "${1:-}" in
+  --help|-h) usage; exit 0 ;;
+  --version|-V) printf '%s\n' "$VERSION"; exit 0 ;;
+  '') ;;
+  *) printf 'Unknown argument: %s\n' "$1" >&2; usage >&2; exit 2 ;;
+esac
+[[ "$#" -eq 0 ]] || { echo 'Unexpected arguments.' >&2; exit 2; }
+[[ "$(uname -s)" == Linux && $EUID -ne 0 ]] || { echo 'Run as a non-root Linux user.' >&2; exit 1; }
 ROOT="${CODEX_MANAGER_ROOT:-$HOME/.local/share/codex-multi-account}"
 DB="$ROOT/accounts.tsv"
 BIN="$HOME/.local/bin"
 DESKTOP="$HOME/.local/share/applications"
+for path in "$HOME" "$ROOT"; do
+  [[ "$path" == /* && "$path" != *$'\t'* && "$path" != *$'\n'* ]] || {
+    echo 'Home and manager paths must be absolute and contain no tabs or newlines.' >&2
+    exit 1
+  }
+done
 mkdir -p "$ROOT" "$BIN" "$DESKTOP"
-[[ "$(uname -s)" == Linux && $EUID -ne 0 ]] || { echo 'Run as a non-root Linux user.' >&2; exit 1; }
+chmod 700 "$ROOT"
 
 msg() { printf '\n== %s ==\n' "$*"; }
 err() { printf 'Error: %s\n' "$*" >&2; }
 ask() { local answer; read -r -p "$1 [y/N]: " answer || return 1; [[ "$answer" =~ ^([yY]|[yY][eE][sS])$ ]]; }
-input() { REPLY=''; read -r -p "$1" REPLY; }
+input() { REPLY=''; read -r -p "$1" REPLY || exit 0; }
 confirm_phrase() { local answer; read -r -p "Type '$1' to confirm: " answer || return 1; [[ "$answer" == "$1" ]]; }
 valid_name() { [[ "$1" =~ ^[a-z][a-z0-9_-]{0,30}$ ]]; }
 exists() { [[ -f "$DB" ]] && awk -F '\t' -v n="$1" '$1==n {found=1} END{exit !found}' "$DB"; }
